@@ -88,7 +88,7 @@ export async function createStore(onState, onConnection, config = firebaseConfig
         if (Object.keys(current.entries).length) throw new Error('La date est fixée dès le premier résultat.');
         if (Object.keys(current.votes).length) throw new Error('La date est fixée dès le premier vote.');
         if (Object.keys(current.meals).length) throw new Error('La date est fixée dès le premier repas.');
-        if (startDate !== CHALLENGE_START) throw new Error('Le départ du défi est fixé au 3 octobre 2026.');
+        if (startDate !== CHALLENGE_START) throw new Error('Le départ du défi est fixé au 29 novembre 2026.');
         persist({ ...current, startDate });
       },
       async setColor(personId, color) {

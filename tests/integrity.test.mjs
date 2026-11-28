@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { analyzeText, createIntegrityService, fingerprint, MODEL } from '../server/integrity.mjs';
 import { signSession, verifySession, sameSecret } from '../server/auth.mjs';
 import { sameOrigin, readBody, handler } from '../server/http.mjs';
-import { commonGarden, COMMON_GARDEN, excludeTrialJokers } from '../server/garden.mjs';
+import { commonGarden, COMMON_GARDEN, OCTOBER_GARDEN } from '../server/garden.mjs';
+import { CHALLENGE_START } from '../src/domain.mjs';
 
 class MemoryDb {
   data = new Map(); version = 0; queue = Promise.resolve();
@@ -32,57 +33,19 @@ const path = (collection, id) => `rooms/${room}/${collection}/${id}`;
 const flagged = { verdict: 'flagged', reason: 'Un soda sucré est décrit.', products: ['soda'] };
 const clear = { verdict: 'clear', reason: 'Aucun produit interdit décrit.', products: [] };
 
-test('group recovery reunites meals once, preserves originals and never overwrites newer notes', async () => {
+test('the server creates the December common garden once, with the agreed start date', async () => {
   const db = new MemoryDb();
-  const meriem = 'dd5df91e35d65b63faf41533fe2480f8';
-  const isabelle = '79d9e2081b87a4218f7f09c486e33089';
-  const at = (room, id) => `rooms/${room}/meals/${id}`;
-  db.write(`rooms/${COMMON_GARDEN}`, { startDate: '2026-10-03' });
-  const breakfast = { participantId: 'meriem', day: 0, type: 'breakfast', text: 'Compote sans sucres', updatedBy: 'original-user', updatedAt: { seconds: 100, nanoseconds: 0 } };
-  db.write(at(meriem, 'meriem_0_breakfast'), breakfast);
-  db.write(at(meriem, 'meriem_0_lunch'), { ...breakfast, type: 'lunch', text: 'Pizza' });
-  db.write(at(COMMON_GARDEN, 'meriem_0_lunch'), { ...breakfast, type: 'lunch', text: 'Texte corrigé' });
-  db.write(at(isabelle, 'isabelle_0_lunch'), { participantId: 'isabelle', day: 0, type: 'lunch', text: 'Fruit' });
-  db.write(at(meriem, 'abdennour_0_lunch'), { participantId: 'abdennour', day: 0, type: 'lunch', text: 'Une autre personne' });
-  await Promise.all([commonGarden(db), commonGarden(db)]);
-  assert.deepEqual(db.snapshot(at(COMMON_GARDEN, 'meriem_0_breakfast')).data(), breakfast);
-  assert.deepEqual(db.snapshot(at(meriem, 'meriem_0_breakfast')).data(), breakfast);
-  assert.equal(db.snapshot(at(COMMON_GARDEN, 'meriem_0_lunch')).data().text, 'Texte corrigé');
-  assert.equal(db.snapshot(at(COMMON_GARDEN, 'isabelle_0_lunch')).data().text, 'Fruit');
-  assert.equal(db.snapshot(at(COMMON_GARDEN, 'abdennour_0_lunch')).exists, false);
-  assert.equal(db.snapshot('gardenMigrations/shared-garden-v1').data().copied.length, 2);
-  db.data.delete(at(COMMON_GARDEN, 'meriem_0_breakfast'));
+  const results = await Promise.all([commonGarden(db), commonGarden(db)]);
+  assert.deepEqual(results, [{ roomId: COMMON_GARDEN }, { roomId: COMMON_GARDEN }]);
+  assert.equal(db.snapshot(`rooms/${COMMON_GARDEN}`).data().startDate, CHALLENGE_START);
+  assert.equal(CHALLENGE_START, '2026-11-29');
+  assert.notEqual(COMMON_GARDEN, OCTOBER_GARDEN);
+  db.write(`rooms/${COMMON_GARDEN}`, { startDate: CHALLENGE_START, creatorUid: 'kept' });
   await commonGarden(db);
-  assert.equal(db.snapshot(at(COMMON_GARDEN, 'meriem_0_breakfast')).exists, false);
+  assert.equal(db.snapshot(`rooms/${COMMON_GARDEN}`).data().creatorUid, 'kept');
+  assert.equal(db.data.size, 1);
 });
 
-test('a missing common garden causes an explicit failure rather than a new empty garden', async () => {
-  const db = new MemoryDb();
-  await assert.rejects(commonGarden(db), /indisponible/);
-  assert.equal(db.data.size, 0);
-});
-
-test('trial meal validation is refused and existing trial jokers are restored once', async () => {
-  const db = new MemoryDb();
-  db.write(`rooms/${room}`, { startDate: '2026-10-03' });
-  const review = addMeal(db);
-  const service = createIntegrityService({ db, analyze: async () => flagged });
-  await service.checkMeal(room, 'abdennour_0_lunch', 'uid');
-  await assert.rejects(service.decide(room, review, 'accepted'), /Galop d’essai/);
-  assert.equal(db.snapshot(path('jokerCounts', 'abdennour')).exists, false);
-  const ledger = id => `rooms/${COMMON_GARDEN}/jokerLedger/${id}`;
-  const count = `rooms/${COMMON_GARDEN}/jokerCounts/abdennour`;
-  db.write(ledger('abdennour_0_lunch'), { participantId: 'abdennour', active: true, reviewId: review });
-  db.write(ledger('abdennour_1_lunch'), { participantId: 'abdennour', active: true, reviewId: 'future-valid' });
-  db.write(count, { confirmed: 2 });
-  await excludeTrialJokers(db);
-  assert.equal(db.snapshot(count).data().confirmed, 1);
-  assert.equal(db.snapshot(ledger('abdennour_0_lunch')).data().active, false);
-  assert.equal(db.snapshot(ledger('abdennour_1_lunch')).data().active, true);
-  db.write(count, { confirmed: 2 });
-  await excludeTrialJokers(db);
-  assert.equal(db.snapshot(count).data().confirmed, 2);
-});
 function addMeal(db, id = 'abdennour_0_lunch', text = 'Un soda et des pâtes') {
   const [participantId, day, type] = id.split('_');
   db.write(path('meals', id), { participantId, day: Number(day), type, text });
