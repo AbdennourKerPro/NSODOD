@@ -2,7 +2,7 @@
 
 Treize jours, quatre personnes, quatre mascottes. **NoSugarOrDieOfDiabetes** permet à Abdennour, Isabelle, Shérine et Meriem de noter leurs journées sans sucres ajoutés ni produits ultra-transformés, de suivre leur progression et de consulter leur classement commun. Les fruits entiers et les féculents nature restent au menu. Les règles sont accessibles par un bouton discret sous le pied de page de l'accueil et dans l'onglet « Le défi ».
 
-Le site est statique et fonctionne sur ordinateur ou téléphone. Il peut être publié directement avec GitHub Pages, sans compilation et sans installation de dépendances.
+Le site fonctionne comme une petite application sur ordinateur ou téléphone : un menu en bas donne accès au bilan du jour avec la mascotte (« Aujourd’hui »), au carnet de repas, au classement et aux règles. L’onglet choisi est mémorisé dans le navigateur. Il peut être publié directement avec GitHub Pages, sans compilation et sans installation de dépendances.
 
 ## Essayer le site
 

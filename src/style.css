@@ -434,3 +434,38 @@ dialog[data-view="admin"] { max-width: 680px; }
 }
 /* 13-day challenge: the mini calendar of each person wraps instead of overflowing on phones. */
 .mini-week { flex-wrap: wrap; row-gap: 4px; }
+
+/* Web app layout: one section at a time, with a tab bar fixed at the bottom. */
+.app-main { padding-bottom: 40px; }
+body:has(.tab-bar) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+body:has(.tab-bar) #toast { bottom: calc(100px + env(safe-area-inset-bottom)); }
+.page-title { margin-bottom: 24px; }
+.page-title h1 { font-size: 40px; margin-top: 8px; }
+.page-meals .meal-journal { margin-bottom: 0; }
+.page-rules .start-settings { margin-bottom: 22px; }
+.page-rules .challenge-rules { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 27px 22px; }
+.page-ranking .stats-grid { margin-bottom: 22px; }
+.tab-bar {
+  position: fixed; z-index: 9; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  width: min(520px, calc(100% - 24px)); padding: 7px; margin: 0;
+  background: #ffffffee; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 10px 30px #203d2c1f;
+}
+.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px 6px; border-radius: 16px; color: var(--muted); font-size: 11px; font-weight: 600; min-width: 0; transition: background .15s, color .15s; }
+.tab .tab-icon { display: grid; place-items: center; width: 34px; height: 28px; border-radius: 10px; }
+.tab .icon { width: 21px; height: 21px; }
+.tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); background: #f0f5e3; }
+.tab.active .tab-icon { background: var(--lime); }
+.tab-main .tab-icon { background: var(--ink); color: var(--lime); }
+.tab-main.active .tab-icon { background: var(--ink); color: var(--lime); }
+@media (max-width: 700px) {
+  .page-title h1 { font-size: 32px; letter-spacing: -1.2px; }
+  .today-grid .plant-card { order: -1; padding: 18px 20px; }
+  .today-grid .plant-stage { height: 150px; }
+  .today-grid .plant-stage:before { width: 130px; height: 130px; }
+  .today-grid .dashboard-mascot { width: 150px; }
+  .page-rules .challenge-rules { padding: 4px 18px 16px; }
+}

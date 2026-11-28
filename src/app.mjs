@@ -6,7 +6,8 @@ const dialog = document.querySelector('#dialog');
 let state = emptyState();
 let store;
 let selected = PEOPLE.find(person => person.id === preference('person')) || null;
-let page = 'dashboard';
+const PAGES = ['today', 'meals', 'ranking', 'rules'];
+let page = PAGES.includes(preference('page')) ? preference('page') : 'today';
 let activeDay = 0;
 let connection = cloudConfigured ? 'connecting' : 'local';
 let busy = false;
@@ -35,6 +36,8 @@ const paths = {
   chevron: '<path d="m8 10 4 4 4-4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  meal: '<path d="M4 3v8a3 3 0 0 0 6 0V3M7 3v18M17 21V3c-2.5 1-4 3.5-4 7v4h4"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Zm0 16a2 2 0 0 1 2-2h13v2H6"/><path d="M9 7h6"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
   refresh: '<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/>',
   settings: '<path d="m9 3-.6 2-2 .9-1.9-.5-2 3.4 1.3 1.5v2.4L2.5 14l2 3.4 1.9-.5 2 .9.6 2.2h4l.6-2.2 2-.9 1.9.5 2-3.4-1.3-1.3v-2.4l1.3-1.5-2-3.4-1.9.5-2-.9L13 3Z"/><circle cx="11" cy="11.5" r="3"/>',
@@ -53,7 +56,7 @@ function badge() {
   return `<span class="connection ${connection}" title="${connection === 'local' ? 'Tes résultats sont sauvegardés dans ce navigateur.' : 'Les résultats du jardin sont partagés entre les complices.'}"><span></span>${labels[connection]}</span>`;
 }
 function header(home = false) {
-  return `<header class="site-header"><div class="header-inner"><button class="brand" data-action="home" aria-label="NSOD'OD, choisir un profil"><span class="brand-mark">${icon('sprout')}</span><span>NSOD'OD<small>LE DÉFI QUI FAIT POUSSER</small></span></button>${home ? '<span class="home-badge">13 jours <span>·</span> 4 complices</span>' : `<nav aria-label="Navigation principale"><button class="nav-link ${page === 'dashboard' ? 'active' : ''}" data-action="navigate" data-page="dashboard" ${page === 'dashboard' ? 'aria-current="page"' : ''}>Le jardin</button><button class="nav-link ${page === 'rules' ? 'active' : ''}" data-action="navigate" data-page="rules" ${page === 'rules' ? 'aria-current="page"' : ''}>Le défi</button></nav><div class="header-actions"><button class="invite-button" data-action="invite" aria-label="Inviter mes complices">${icon('link')}<span>Inviter mes complices</span></button><button class="profile-button" data-action="profiles" aria-label="Changer de profil, actuellement ${selected.name}"><span class="avatar ${profileColor(state, selected.id)}">${selected.name[0]}</span><span>${selected.name}</span>${icon('chevron')}</button></div>`}</div></header>`;
+  return `<header class="site-header"><div class="header-inner"><button class="brand" data-action="home" aria-label="NSOD'OD, choisir un profil"><span class="brand-mark">${icon('sprout')}</span><span>NSOD'OD<small>LE DÉFI QUI FAIT POUSSER</small></span></button>${home ? '<span class="home-badge">13 jours <span>·</span> 4 complices</span>' : `<div class="header-actions"><button class="invite-button" data-action="invite" aria-label="Inviter mes complices">${icon('link')}<span>Inviter mes complices</span></button><button class="profile-button" data-action="profiles" aria-label="Changer de profil, actuellement ${selected.name}"><span class="avatar ${profileColor(state, selected.id)}">${selected.name[0]}</span><span>${selected.name}</span>${icon('chevron')}</button></div>`}</div></header>`;
 }
 function footer() {
   return `<footer class="site-footer"><p>Designé et mis en ligne par Abdennour</p><p>No Sugar Or Die of Diabetes</p></footer>`;
@@ -234,15 +237,37 @@ async function loginAdmin(event) {
   catch (error) { adminLoginDialog(friendlyError(error)); }
   finally { adminBusy = false; }
 }
-function dashboard() {
-  const index = dayIndex(state.startDate);
-  const stats = personStats(state, selected.id);
+const TABS = [
+  { id: 'today', label: 'Aujourd’hui', icon: 'sun' },
+  { id: 'meals', label: 'Carnet', icon: 'meal' },
+  { id: 'ranking', label: 'Classement', icon: 'trophy' },
+  { id: 'rules', label: 'Règles', icon: 'book' },
+];
+function tabBar() {
+  return `<nav class="tab-bar" aria-label="Sections du jardin">${TABS.map(tab => `<button class="tab ${tab.id === 'today' ? 'tab-main' : ''} ${page === tab.id ? 'active' : ''}" data-action="navigate" data-page="${tab.id}" ${page === tab.id ? 'aria-current="page"' : ''}><span class="tab-icon">${icon(tab.icon)}</span><span class="tab-label">${tab.label}</span></button>`).join('')}</nav>`;
+}
+function banner() {
+  return `${['offline', 'pending', 'error'].includes(connection) ? `<div class="connection-banner" role="status">${icon('info')}${connection === 'error' ? 'La connexion au jardin est interrompue. Recharge cette page pour réessayer.' : connection === 'pending' ? 'Ta modification attend sa confirmation. Garde cette page ouverte pendant l’envoi.' : 'Le jardin partagé est momentanément hors connexion. Les bilans seront disponibles quand la connexion reviendra.'}${connection === 'error' ? '<button class="outline-button" data-action="retry">Réessayer</button>' : ''}</div>` : ''}`;
+}
+function todayView(stats, index) {
   const range = `${dateLabel(state.startDate)} — ${dateLabel(addDays(state.startDate, DAYS - 1), { year: 'numeric' })}`;
   const dayText = index < 0 ? `Départ le ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })}` : index >= DAYS ? 'Défi terminé' : `Jour ${index + 1} sur ${DAYS}`;
-  return `${header()}<main id="main" class="dashboard-main"><section class="dashboard-title"><div><div class="title-eyebrow"><span class="eyebrow">BIENVENUE DANS TON PETIT JARDIN</span>${badge()}</div><h1>Salut, ${selected.name}<span class="greeting-sun">${icon('sun')}</span></h1><p>Chaque jour sans sucre, c’est une nouvelle pousse.</p></div><div class="challenge-date"><span>${icon('calendar')}${range}</span><strong><span class="small-dot"></span>${dayText}</strong></div></section>${['offline', 'pending', 'error'].includes(connection) ? `<div class="connection-banner" role="status">${icon('info')}${connection === 'error' ? 'La connexion au jardin est interrompue. Recharge cette page pour réessayer.' : connection === 'pending' ? 'Ta modification attend sa confirmation. Garde cette page ouverte pendant l’envoi.' : 'Le jardin partagé est momentanément hors connexion. Les bilans seront disponibles quand la connexion reviendra.'}${connection === 'error' ? '<button class="outline-button" data-action="retry">Réessayer</button>' : ''}</div>` : ''}<section class="stats-grid" aria-label="Ton bilan du défi"><div class="stat-card"><span class="stat-icon stat-green">${icon('sprout')}</span><div><span>Jours réussis</span><strong>${stats.successes}<small> / ${DAYS}</small></strong></div><span class="stat-caption">${stats.successes ? 'Bien joué !' : 'Tout peut pousser'}</span></div><div class="stat-card"><span class="stat-icon stat-orange">${icon('fire')}</span><div><span>Série en cours</span><strong>${stats.streak}<small> ${stats.streak > 1 ? 'jours' : 'jour'}</small></strong></div><span class="stat-caption">${stats.streak > 1 ? 'Ça pousse fort' : 'Une pousse à la fois'}</span></div><div class="stat-card"><span class="stat-icon stat-purple">${icon('trophy')}</span><div><span>Ta place au jardin</span><strong>${ranking(state).find(person => person.id === selected.id).rank ? '#' + ranking(state).find(person => person.id === selected.id).rank : '—'}<small> / 4</small></strong></div><span class="stat-caption">${ranking(state).some(person => person.recorded) ? 'Ensemble, on avance' : 'Le défi commence'}</span></div></section><div class="dashboard-grid">${selectedDayCard(stats, index)}${plantCard(stats)}</div>${mealsCard()}${extensionVote()}${leaderboard()}<div class="kind-note">${icon('heart')}<p><strong>Une journée ratée n’est pas un défi raté.</strong> Tes victoires restent, ta plante t’attend. On continue ensemble.</p><span>✳</span></div></main>${footer()}`;
+  return `<section class="dashboard-title"><div><div class="title-eyebrow"><span class="eyebrow">BIENVENUE DANS TON PETIT JARDIN</span>${badge()}</div><h1>Salut, ${selected.name}<span class="greeting-sun">${icon('sun')}</span></h1><p>Chaque jour sans sucre, c’est une nouvelle pousse.</p></div><div class="challenge-date"><span>${icon('calendar')}${range}</span><strong><span class="small-dot"></span>${dayText}</strong></div></section>${banner()}<div class="dashboard-grid today-grid">${selectedDayCard(stats, index)}${plantCard(stats)}</div>${extensionVote()}<div class="kind-note">${icon('heart')}<p><strong>Une journée ratée n’est pas un défi raté.</strong> Tes victoires restent, ta plante t’attend. On continue ensemble.</p><span>✳</span></div>`;
 }
-function rulesPage() {
-  return `${header()}<main id="main" class="rules-main"><h1>Les règles du défi</h1>${challengeRules(false)}<section class="start-settings panel"><div><h2>Du ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })} au ${dateLabel(addDays(state.startDate, DAYS - 1), { day: 'numeric', month: 'long', year: 'numeric' })}</h2><p>Treize journées, avec un bilan réussi ou craqué pour chacune. Le dernier jour, chacun peut voter pour prolonger le défi ou s’arrêter ici.</p></div></section><button class="solid-button back-garden" data-action="navigate" data-page="dashboard">${icon('sprout')} Retour au jardin</button></main>${footer()}`;
+function pageTitle(eyebrow, title) {
+  return `<section class="page-title"><div class="title-eyebrow"><span class="eyebrow">${eyebrow}</span>${badge()}</div><h1>${title}</h1></section>${banner()}`;
+}
+function rankingView(stats) {
+  return `${pageTitle('ON AVANCE ENSEMBLE', 'Le classement')}<section class="stats-grid" aria-label="Ton bilan du défi"><div class="stat-card"><span class="stat-icon stat-green">${icon('sprout')}</span><div><span>Jours réussis</span><strong>${stats.successes}<small> / ${DAYS}</small></strong></div><span class="stat-caption">${stats.successes ? 'Bien joué !' : 'Tout peut pousser'}</span></div><div class="stat-card"><span class="stat-icon stat-orange">${icon('fire')}</span><div><span>Série en cours</span><strong>${stats.streak}<small> ${stats.streak > 1 ? 'jours' : 'jour'}</small></strong></div><span class="stat-caption">${stats.streak > 1 ? 'Ça pousse fort' : 'Une pousse à la fois'}</span></div><div class="stat-card"><span class="stat-icon stat-purple">${icon('trophy')}</span><div><span>Ta place au jardin</span><strong>${ranking(state).find(person => person.id === selected.id).rank ? '#' + ranking(state).find(person => person.id === selected.id).rank : '—'}<small> / 4</small></strong></div><span class="stat-caption">${ranking(state).some(person => person.recorded) ? 'Ensemble, on avance' : 'Le défi commence'}</span></div></section>${leaderboard()}`;
+}
+function rulesView() {
+  return `${pageTitle('ON RESTE SIMPLES', 'Les règles du défi')}<section class="start-settings panel"><div><h2>Du ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })} au ${dateLabel(addDays(state.startDate, DAYS - 1), { day: 'numeric', month: 'long', year: 'numeric' })}</h2><p>Treize journées, avec un bilan réussi ou craqué pour chacune. Le dernier jour, chacun peut voter pour prolonger le défi ou s’arrêter ici.</p></div></section>${challengeRules(false)}`;
+}
+function appView() {
+  const index = dayIndex(state.startDate);
+  const stats = personStats(state, selected.id);
+  const content = page === 'meals' ? `${pageTitle('DANS MON ASSIETTE', 'Le carnet de repas')}${mealsCard()}` : page === 'ranking' ? rankingView(stats) : page === 'rules' ? rulesView() : todayView(stats, index);
+  return `${header()}<main id="main" class="dashboard-main app-main page-${page}">${content}</main>${footer()}${tabBar()}`;
 }
 function render() {
   const focused = document.activeElement?.closest('[data-action]');
@@ -256,7 +281,7 @@ function render() {
     root.innerHTML = `${header(true)}<main id="main" class="error-page"><span>🌱</span><h1>Le jardin a besoin d’un instant.</h1><p>${escape(fatalError)}</p><button class="solid-button" data-action="retry">${icon('refresh')} Réessayer</button></main>`;
     return;
   }
-  root.innerHTML = !selected ? home() : page === 'rules' ? rulesPage() : dashboard();
+  root.innerHTML = !selected ? home() : appView();
   if (focusAction) {
     const candidate = Array.from(root.querySelectorAll('[data-action]')).find(element => element.dataset.action === focusAction && element.dataset.day === focusDay && element.dataset.status === focusStatus && element.dataset.person === focusPerson && element.dataset.page === focusPage && element.dataset.vote === focusVote);
     candidate?.focus({ preventScroll: true });
@@ -359,15 +384,15 @@ async function onAction(event) {
       finally { mealBusy = false; dialog.querySelectorAll('button,textarea').forEach(item => { item.disabled = false; }); }
       break;
     }
-    case 'home': selected = null; preference('person', null); page = 'dashboard'; homeRulesOpen = false; render(); window.scrollTo(0, 0); break;
+    case 'home': selected = null; preference('person', null); page = 'today'; homeRulesOpen = false; render(); window.scrollTo(0, 0); break;
     case 'select':
       selected = PEOPLE.find(person => person.id === button.dataset.person);
       if (!selected) return;
-      preference('person', selected.id); page = 'dashboard'; activeDay = Math.max(0, Math.min(DAYS - 1, dayIndex(state.startDate)));
+      preference('person', selected.id); page = 'today'; activeDay = Math.max(0, Math.min(DAYS - 1, dayIndex(state.startDate)));
       if (dialog.open) dialog.close();
       render(); window.scrollTo(0, 0); document.querySelector('.dashboard-title h1')?.setAttribute('tabindex', '-1'); document.querySelector('.dashboard-title h1')?.focus({ preventScroll: true });
       break;
-    case 'navigate': page = button.dataset.page; render(); window.scrollTo(0, 0); break;
+    case 'navigate': page = PAGES.includes(button.dataset.page) ? button.dataset.page : 'today'; preference('page', page); render(); window.scrollTo(0, 0); break;
     case 'day': activeDay = Number(button.dataset.day); render(); break;
     case 'profiles': profilesDialog(); break;
     case 'toggle-home-rules':
@@ -462,7 +487,7 @@ if (document.modelContext?.registerTool) {
   const lifecycle = new AbortController();
   const tools = [
     { name: 'read_nsodod_garden', title: "Lire le jardin NSOD'OD", description: 'Read the 13-day challenge (November 29 to December 11, 2026), profile scores and recorded results.', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true }, execute: () => ({ startDate: state.startDate, endDate: addDays(state.startDate, DAYS - 1), selected: selected?.id || null, ranking: ranking(state), votes: state.votes || {}, connection }) },
-    { name: 'select_nsodod_profile', title: 'Choisir un profil', description: 'Choose one of the four profiles and open its dashboard. Does not record a result.', inputSchema: { type: 'object', properties: { participantId: { type: 'string', enum: PEOPLE.map(person => person.id) } }, required: ['participantId'], additionalProperties: false }, execute: ({ participantId }) => { const person = PEOPLE.find(item => item.id === participantId); if (!person) throw new Error('Unknown profile'); selected = person; preference('person', person.id); page = 'dashboard'; render(); return { selected: person.id }; } },
+    { name: 'select_nsodod_profile', title: 'Choisir un profil', description: 'Choose one of the four profiles and open its dashboard. Does not record a result.', inputSchema: { type: 'object', properties: { participantId: { type: 'string', enum: PEOPLE.map(person => person.id) } }, required: ['participantId'], additionalProperties: false }, execute: ({ participantId }) => { const person = PEOPLE.find(item => item.id === participantId); if (!person) throw new Error('Unknown profile'); selected = person; preference('person', person.id); page = 'today'; render(); return { selected: person.id }; } },
   ];
   for (const tool of tools) {
     try { Promise.resolve(document.modelContext.registerTool(tool, { signal: lifecycle.signal })).catch(() => {}); } catch { /* Optional experimental browser capability. */ }
