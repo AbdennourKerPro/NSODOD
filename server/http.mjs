@@ -59,7 +59,7 @@ export async function handler(req, res, route, { backendFactory = backend } = {}
     let result;
     if (route === 'analyze') {
       if (!process.env.OPENAI_API_KEY) fail('L’analyse sera activée quand Abdennour aura renseigné la clé API dans Vercel.', 503);
-      if (typeof body.mealId !== 'string' || !/^(abdennour|isabelle|sherine|meriem)_[0-6]_(breakfast|lunch|dinner|snack)$/.test(body.mealId)) fail('Repas invalide.', 400);
+      if (typeof body.mealId !== 'string' || !/^(abdennour|isabelle|sherine|meriem)_([0-9]|1[0-2])_(breakfast|lunch|dinner|snack)$/.test(body.mealId)) fail('Repas invalide.', 400);
       result = await service.checkMeal(body.roomId, body.mealId, user.uid);
     } else {
       const secret = process.env.ADMIN_PASSWORD;

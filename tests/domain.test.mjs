@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CHALLENGE_START, COLORS, PEOPLE, addDays, assertEntry, assertVote, challengePhase, cleanState, dayIndex, emptyState,
-  assertMeal, entryKey, isDate, isRoomId, karaokeShares, mealKey, newRoomId, personStats, profileColor, ranking, todayISO, validMeal, validProfile, validVote, voteSummary,
+  assertMeal, entryKey, isDate, isRoomId, mealKey, newRoomId, personStats, profileColor, ranking, todayISO, validMeal, validProfile, validVote, voteSummary,
 } from '../src/domain.mjs';
 
 function garden(startDate, results) {
@@ -15,56 +15,18 @@ function garden(startDate, results) {
   return state;
 }
 
-function karaokeGarden(scores) {
-  return garden(CHALLENGE_START, Object.fromEntries(PEOPLE.map((person, index) => [person.id,
-    Array.from({ length: 7 }, (_, day) => day < scores[index] ? 'success' : 'failure')])));
-}
 test('meal notes validate free text, type, profile, length and calendar', () => {
   const meal = { participantId: 'abdennour', day: 0, type: 'lunch', text: 'Pâtes aux légumes\nEau' };
   assert.equal(validMeal(meal), true);
-  assert.doesNotThrow(() => assertMeal(meal, CHALLENGE_START, '2026-10-03'));
-  assert.throws(() => assertMeal(meal, CHALLENGE_START, '2026-10-02'), /commencé/);
-  for (const change of [{ text: '  \n' }, { text: 'a'.repeat(2001) }, { type: 'unknown' }, { participantId: 'unknown' }, { day: 7 }]) {
+  assert.doesNotThrow(() => assertMeal(meal, CHALLENGE_START, '2026-11-29'));
+  assert.throws(() => assertMeal(meal, CHALLENGE_START, '2026-11-28'), /commencé/);
+  for (const change of [{ text: '  \n' }, { text: 'a'.repeat(2001) }, { type: 'unknown' }, { participantId: 'unknown' }, { day: 13 }]) {
     assert.equal(validMeal({ ...meal, ...change }), false);
   }
   const raw = emptyState();
   raw.meals.wrongKey = { ...meal, text: '  Pâtes  ', analysis: 'untrusted' };
   raw.meals.invalid = { ...meal, text: '' };
   assert.deepEqual(cleanState(raw).meals, { abdennour_0_lunch: { ...meal, text: 'Pâtes' } });
-});
-
-test('karaoke example splits 72 euros into 12, 16, 20 and 24 euros', () => {
-  const bill = karaokeShares(karaokeGarden([7, 5, 3, 1]), '2026-10-10');
-  assert.deepEqual(bill.shares.map(person => person.cents), [1200, 1600, 2000, 2400]);
-  assert.equal(bill.final, true);
-});
-
-test('all 4096 karaoke score combinations preserve total, equal prices and reward higher scores', () => {
-  for (let combination = 0; combination < 4096; combination++) {
-    const scores = PEOPLE.map((_, index) => (combination >> (index * 3)) & 7);
-    const bill = karaokeShares(karaokeGarden(scores), '2026-10-10');
-    assert.equal(bill.shares.reduce((total, person) => total + person.cents, 0), 7200);
-    for (const person of bill.shares) {
-      assert.ok(Number.isInteger(person.cents) && person.cents >= 750 && person.cents <= 2850);
-      for (const other of bill.shares) {
-        assert.equal(person.cents - other.cents, 200 * (other.successes - person.successes));
-      }
-    }
-  }
-});
-
-test('karaoke estimates ignore future results and missing entries do not count as failures', () => {
-  const state = karaokeGarden([7, 5, 3, 1]);
-  const before = karaokeShares(state, '2026-10-02');
-  assert.deepEqual(before.shares.map(person => person.cents), [1800, 1800, 1800, 1800]);
-  assert.equal(before.recorded, 0);
-  assert.equal(before.final, false);
-  assert.equal(karaokeShares(state, '2026-10-09').final, false);
-  delete state.entries[entryKey('abdennour', 6)];
-  const pending = karaokeShares(state, '2026-10-10');
-  assert.equal(pending.remaining, 1);
-  assert.equal(pending.final, false);
-  assert.equal(pending.shares.find(person => person.id === 'abdennour').failures, 0);
 });
 
 test('calendar date follows Paris midnight on both sides of the spring clock change', () => {
@@ -120,7 +82,7 @@ test('result validation rejects unknown people, invalid days and unsupported sta
   const invalid = [
     { participantId: 'someone', day: 0, status: 'success' },
     { participantId: 'abdennour', day: -1, status: 'success' },
-    { participantId: 'abdennour', day: 7, status: 'success' },
+    { participantId: 'abdennour', day: 13, status: 'success' },
     { participantId: 'abdennour', day: 0.5, status: 'success' },
     { participantId: 'abdennour', day: '0', status: 'success' },
     { participantId: 'abdennour', day: 0, status: 'pending' },
@@ -132,7 +94,7 @@ test('result validation rejects unknown people, invalid days and unsupported sta
 test('an empty garden has neutral mascots, zero scores and no ranking yet', () => {
   const state = emptyState('2026-10-02');
   assert.deepEqual(personStats(state, 'abdennour', '2026-10-02'), {
-    statuses: Array(7).fill(null), successes: 0, failures: 0, best: 0, streak: 0, recorded: 0, mood: 'neutral',
+    statuses: Array(13).fill(null), successes: 0, failures: 0, best: 0, streak: 0, recorded: 0, mood: 'neutral',
   });
   assert.equal(ranking(state, '2026-10-02').length, 4);
   assert.ok(ranking(state, '2026-10-02').every(person => person.rank === null));
@@ -230,7 +192,7 @@ test('sanitization rebuilds safe entry keys and discards unknown or malformed da
     entries: {
       arbitrary: { participantId: 'sherine', day: 0, status: 'success', html: '<script>bad</script>' },
       unknown: { participantId: 'inconnue', day: 0, status: 'success' },
-      outside: { participantId: 'meriem', day: 7, status: 'failure' },
+      outside: { participantId: 'meriem', day: 13, status: 'failure' },
       malformed: { participantId: 'meriem', day: 1, status: 'unanswered' },
       empty: null,
     },
@@ -341,40 +303,40 @@ test('unused backups move to the agreed start date without losing custom mascot 
     entries: { broken: { participantId: 'inconnue', day: 0, status: 'success' } },
   };
   const migrated = cleanState(backup);
-  assert.equal(migrated.startDate, '2026-10-03');
+  assert.equal(migrated.startDate, '2026-11-29');
   assert.deepEqual(migrated.profiles, backup.profiles);
   assert.deepEqual(migrated.entries, {});
   assert.equal(backup.startDate, '2026-10-01');
-  assert.equal(addDays(emptyState().startDate, 6), '2026-10-09');
+  assert.equal(addDays(emptyState().startDate, 12), '2026-12-11');
 });
 
 test('preparation, active challenge, final day and finished week use Paris calendar dates', () => {
   const state = emptyState();
   for (const [day, phase] of [
-    ['2026-10-02', 'preparing'], ['2026-10-03', 'preparing'], ['2026-10-04', 'active'], ['2026-10-08', 'active'],
-    ['2026-10-09', 'final'], ['2026-10-10', 'finished'],
+    ['2026-11-28', 'preparing'], ['2026-11-29', 'active'], ['2026-12-10', 'active'],
+    ['2026-12-11', 'final'], ['2026-12-12', 'finished'],
   ]) assert.equal(challengePhase(state, day), phase);
-  assert.equal(challengePhase(state, todayISO(new Date('2026-10-08T21:59:59Z'))), 'active');
-  assert.equal(challengePhase(state, todayISO(new Date('2026-10-08T22:00:00Z'))), 'final');
+  assert.equal(challengePhase(state, todayISO(new Date('2026-12-10T22:59:59Z'))), 'active');
+  assert.equal(challengePhase(state, todayISO(new Date('2026-12-10T23:00:00Z'))), 'final');
 });
 
 test('votes require a known participant, yes or no and at least the final challenge day', () => {
   for (const person of PEOPLE) {
     for (const vote of ['yes', 'no']) {
       assert.equal(validVote(person.id, vote), true);
-      assert.doesNotThrow(() => assertVote(person.id, vote, CHALLENGE_START, '2026-10-09'));
-      assert.doesNotThrow(() => assertVote(person.id, vote, CHALLENGE_START, '2026-11-01'));
-      assert.throws(() => assertVote(person.id, vote, CHALLENGE_START, '2026-10-08'), /dernier jour/);
+      assert.doesNotThrow(() => assertVote(person.id, vote, CHALLENGE_START, '2026-12-11'));
+      assert.doesNotThrow(() => assertVote(person.id, vote, CHALLENGE_START, '2027-01-01'));
+      assert.throws(() => assertVote(person.id, vote, CHALLENGE_START, '2026-12-10'), /dernier jour/);
     }
   }
   for (const [id, vote] of [['inconnue', 'yes'], ['__proto__', 'yes'], ['abdennour', true], ['meriem', 'maybe'], ['sherine', 'YES']]) {
     assert.equal(validVote(id, vote), false);
-    assert.throws(() => assertVote(id, vote, CHALLENGE_START, '2026-10-09'), /valide/);
+    assert.throws(() => assertVote(id, vote, CHALLENGE_START, '2026-12-11'), /valide/);
   }
   assert.throws(() => assertVote('abdennour', 'yes', '2026-02-29', '2026-10-09'), /date/);
   assert.throws(() => assertVote('abdennour', 'yes', CHALLENGE_START, 'bad'), /date/);
   // Older gardens continue to open their vote relative to their preserved date.
-  assert.doesNotThrow(() => assertVote('abdennour', 'no', '2026-10-01', '2026-10-07'));
+  assert.doesNotThrow(() => assertVote('abdennour', 'no', '2026-10-01', '2026-10-13'));
 });
 
 test('votes are optional in older backups and sanitization preserves only known choices', () => {
@@ -411,7 +373,7 @@ test('local stores keep each vote, corrections, results and preferences across r
   const original = new Map(['Date', 'localStorage', 'location', 'window'].map(key => [key, globalThis[key]]));
   const stored = new Map();
   const RealDate = globalThis.Date;
-  let instant = '2026-10-02T12:00:00Z';
+  let instant = '2026-11-28T12:00:00Z';
   globalThis.Date = class extends RealDate {
     constructor(...args) { super(...(args.length ? args : [instant])); }
   };
@@ -427,7 +389,7 @@ test('local stores keep each vote, corrections, results and preferences across r
     assert.equal(state.startDate, CHALLENGE_START);
     assert.equal(profileColor(state, 'isabelle'), 'orange');
     await assert.rejects(first.setVote('abdennour', 'yes'), /dernier jour/);
-    instant = '2026-10-09T12:00:00Z';
+    instant = '2026-12-11T12:00:00Z';
     await first.save({ participantId: 'isabelle', day: 0, status: 'success' });
     await first.setVote('abdennour', 'yes');
     const second = await createStore(() => {}, () => {}, {});
@@ -468,4 +430,20 @@ test('room identifiers have sufficient random bytes and reject malformed invitat
   assert.equal(isRoomId(second), true);
   assert.notEqual(first, second);
   for (const input of ['', 'a'.repeat(31), 'a'.repeat(33), 'g'.repeat(32), 'A'.repeat(32), null, 123]) assert.equal(isRoomId(input), false);
+});
+
+test('the second challenge runs 13 scored days, November 29 to December 11, without a trial day', () => {
+  const state = emptyState();
+  assert.equal(state.startDate, '2026-11-29');
+  assert.equal(addDays(state.startDate, 12), '2026-12-11');
+  state.entries[entryKey('abdennour', 0)] = { participantId: 'abdennour', day: 0, status: 'success' };
+  state.entries[entryKey('abdennour', 12)] = { participantId: 'abdennour', day: 12, status: 'failure' };
+  const stats = personStats(state, 'abdennour', '2026-12-11');
+  assert.equal(stats.statuses.length, 13);
+  assert.equal(stats.successes, 1);
+  assert.equal(stats.failures, 1);
+  assert.equal(ranking(state, '2026-11-29')[0].id, 'abdennour');
+  assert.doesNotThrow(() => assertEntry({ participantId: 'meriem', day: 12, status: 'success' }, state.startDate, '2026-12-11'));
+  assert.throws(() => assertEntry({ participantId: 'meriem', day: 12, status: 'success' }, state.startDate, '2026-12-10'), /pas encore commencé/);
+  assert.throws(() => assertEntry({ participantId: 'meriem', day: 13, status: 'success' }, state.startDate, '2026-12-20'), /pas valide/);
 });

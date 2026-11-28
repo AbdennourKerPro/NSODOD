@@ -14,7 +14,7 @@ export const PEOPLE = Object.freeze([
   { id: 'sherine', name: 'Shérine', plant: 'Lila', color: 'green', emoji: '🪻' },
   { id: 'meriem', name: 'Meriem', plant: 'Poppy', color: 'pink', emoji: '🌷' },
 ]);
-export const DAYS = 7;
+export const DAYS = 13;
 export const MEAL_TYPES = Object.freeze([
   { id: 'breakfast', label: 'Petit-déjeuner', emoji: '☀️' },
   { id: 'lunch', label: 'Déjeuner', emoji: '🥗' },
@@ -32,13 +32,9 @@ export function assertMeal(meal, startDate, today = todayISO()) {
   if (!validMeal(meal)) throw new Error('Décris ton repas en 1 à 2 000 caractères.');
   assertEntry({ participantId: meal.participantId, day: meal.day, status: 'success' }, startDate, today);
 }
-export const CHALLENGE_START = '2026-10-03';
-// Storage keeps October 3 as day 0, so existing meals/results never change date.
-export const OFFICIAL_START = '2026-10-04';
-export function scoreOffset(state) { return state.startDate === CHALLENGE_START ? 1 : 0; }
-export function challengeDays(state) { return DAYS - scoreOffset(state); }
-export function officialStart(state) { return addDays(state.startDate, scoreOffset(state)); }
-export function isTrialDay(state, day) { return day < scoreOffset(state); }
+// Second challenge: 13 scored days, from Sunday November 29 to Friday December 11, 2026.
+export const CHALLENGE_START = '2026-11-29';
+export const CHALLENGE_END = '2026-12-11';
 export function todayISO(date = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
@@ -85,7 +81,7 @@ export function assertVote(personId, vote, startDate, today = todayISO()) {
 }
 export function challengePhase(state, today = todayISO()) {
   const index = dayIndex(state.startDate, today);
-  return index < scoreOffset(state) ? 'preparing' : index < DAYS - 1 ? 'active' : index === DAYS - 1 ? 'final' : 'finished';
+  return index < 0 ? 'preparing' : index < DAYS - 1 ? 'active' : index === DAYS - 1 ? 'final' : 'finished';
 }
 export function voteSummary(state) {
   const votes = PEOPLE.map(person => state?.votes?.[person.id]).filter(vote => ['yes', 'no'].includes(vote));
@@ -120,8 +116,7 @@ export function cleanState(raw) {
 export function personStats(state, id, today = todayISO()) {
   const index = dayIndex(state.startDate, today);
   const statuses = Array.from({ length: DAYS }, (_, day) => day <= index ? state.entries[entryKey(id, day)]?.status || null : null);
-  const offset = scoreOffset(state);
-  const scored = statuses.slice(offset);
+  const scored = statuses;
   const successes = scored.filter(status => status === 'success').length;
   const failures = scored.filter(status => status === 'failure').length;
   let best = 0, run = 0;
@@ -129,7 +124,7 @@ export function personStats(state, id, today = todayISO()) {
   let anchor = Math.min(index, DAYS - 1);
   if (anchor >= 0 && statuses[anchor] === null) anchor--;
   let streak = 0;
-  for (let day = anchor; day >= offset && statuses[day] === 'success'; day--) streak++;
+  for (let day = anchor; day >= 0 && statuses[day] === 'success'; day--) streak++;
   const last = scored.filter(Boolean).at(-1);
   return { statuses, successes, failures, best, streak, recorded: successes + failures, mood: last === 'success' ? 'happy' : last === 'failure' ? 'sad' : 'neutral' };
 }
@@ -137,23 +132,6 @@ export function ranking(state, today = todayISO()) {
   const all = PEOPLE.map(person => ({ ...person, color: profileColor(state, person.id), ...personStats(state, person.id, today) }));
   const any = all.some(person => person.recorded);
   return all.sort((a, b) => b.successes - a.successes).map(person => ({ ...person, rank: any ? 1 + all.filter(other => other.successes > person.successes).length : null }));
-}
-export const KARAOKE_TOTAL_CENTS = 7200;
-export function karaokeShares(state, today = todayISO()) {
-  const participants = ranking(state, today);
-  const totalSuccesses = participants.reduce((total, person) => total + person.successes, 0);
-  const recorded = participants.reduce((total, person) => total + person.recorded, 0);
-  const baseCents = KARAOKE_TOTAL_CENTS / PEOPLE.length;
-  // With four participants and a €2 score adjustment, every share is exact to 50 cents.
-  const shares = participants.map(person => ({
-    ...person,
-    cents: baseCents + 200 * (totalSuccesses / PEOPLE.length - person.successes),
-  }));
-  return {
-    shares, recorded, remaining: PEOPLE.length * challengeDays(state) - recorded,
-    final: dayIndex(state.startDate, today) >= DAYS && recorded === PEOPLE.length * challengeDays(state),
-    totalCents: KARAOKE_TOTAL_CENTS,
-  };
 }
 export function newRoomId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
