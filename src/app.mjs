@@ -6,7 +6,8 @@ const dialog = document.querySelector('#dialog');
 let state = emptyState();
 let store;
 let selected = PEOPLE.find(person => person.id === preference('person')) || null;
-let page = 'dashboard';
+const PAGES = ['today', 'calendar', 'meals', 'ranking', 'rules'];
+let page = PAGES.includes(preference('page')) ? preference('page') : 'today';
 let activeDay = 0;
 let connection = cloudConfigured ? 'connecting' : 'local';
 let busy = false;
@@ -35,6 +36,9 @@ const paths = {
   chevron: '<path d="m8 10 4 4 4-4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',
   lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  meal: '<path d="M4 3v8a3 3 0 0 0 6 0V3M7 3v18M17 21V3c-2.5 1-4 3.5-4 7v4h4"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Zm0 16a2 2 0 0 1 2-2h13v2H6"/><path d="M9 7h6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
   refresh: '<path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"/>',
   settings: '<path d="m9 3-.6 2-2 .9-1.9-.5-2 3.4 1.3 1.5v2.4L2.5 14l2 3.4 1.9-.5 2 .9.6 2.2h4l.6-2.2 2-.9 1.9.5 2-3.4-1.3-1.3v-2.4l1.3-1.5-2-3.4-1.9.5-2-.9L13 3Z"/><circle cx="11" cy="11.5" r="3"/>',
@@ -53,7 +57,7 @@ function badge() {
   return `<span class="connection ${connection}" title="${connection === 'local' ? 'Tes résultats sont sauvegardés dans ce navigateur.' : 'Les résultats du jardin sont partagés entre les complices.'}"><span></span>${labels[connection]}</span>`;
 }
 function header(home = false) {
-  return `<header class="site-header"><div class="header-inner"><button class="brand" data-action="home" aria-label="NSOD'OD, choisir un profil"><span class="brand-mark">${icon('sprout')}</span><span>NSOD'OD<small>LE DÉFI QUI FAIT POUSSER</small></span></button>${home ? '<span class="home-badge">13 jours <span>·</span> 4 complices</span>' : `<nav aria-label="Navigation principale"><button class="nav-link ${page === 'dashboard' ? 'active' : ''}" data-action="navigate" data-page="dashboard" ${page === 'dashboard' ? 'aria-current="page"' : ''}>Le jardin</button><button class="nav-link ${page === 'rules' ? 'active' : ''}" data-action="navigate" data-page="rules" ${page === 'rules' ? 'aria-current="page"' : ''}>Le défi</button></nav><div class="header-actions"><button class="invite-button" data-action="invite" aria-label="Inviter mes complices">${icon('link')}<span>Inviter mes complices</span></button><button class="profile-button" data-action="profiles" aria-label="Changer de profil, actuellement ${selected.name}"><span class="avatar ${profileColor(state, selected.id)}">${selected.name[0]}</span><span>${selected.name}</span>${icon('chevron')}</button></div>`}</div></header>`;
+  return `<header class="site-header"><div class="header-inner"><button class="brand" data-action="home" aria-label="NSOD'OD, choisir un profil"><span class="brand-mark">${icon('sprout')}</span><span>NSOD'OD<small>LE DÉFI QUI FAIT POUSSER</small></span></button>${home ? '<span class="home-badge">13 jours <span>·</span> 4 complices</span>' : `<div class="header-actions"><button class="invite-button" data-action="invite" aria-label="Inviter mes complices">${icon('link')}<span>Inviter mes complices</span></button><button class="profile-button" data-action="profiles" aria-label="Changer de profil, actuellement ${selected.name}"><span class="avatar ${profileColor(state, selected.id)}">${selected.name[0]}</span><span>${selected.name}</span>${icon('chevron')}</button></div>`}</div></header>`;
 }
 function footer() {
   return `<footer class="site-footer"><p>Designé et mis en ligne par Abdennour</p><p>No Sugar Or Die of Diabetes</p></footer>`;
@@ -87,40 +91,6 @@ function home() {
   </main>${footer()}<div class="home-rules-toggle"><button class="rules-toggle" data-action="toggle-home-rules" aria-expanded="${homeRulesOpen}" aria-controls="home-rules">Les règles du défi ${icon('chevron')}</button></div></div>
   <section id="home-rules" class="home-rules-section" aria-label="Règles du défi" tabindex="-1" ${homeRulesOpen ? '' : 'hidden'}>${challengeRules()}<button class="text-button" data-action="close-home-rules">Revenir aux profils</button></section>`;
 }
-function selectedDayCard(stats, index) {
-  if (index < 0) return preparationCard();
-  const date = addDays(state.startDate, activeDay);
-  const status = stats.statuses[activeDay];
-  const future = activeDay > index;
-  const current = activeDay === index;
-  const disabled = busy || !store || future || ['connecting', 'offline', 'pending', 'error'].includes(connection);
-  return `<section class="tracker-card panel" aria-labelledby="tracker-title"><div class="card-heading"><div><span class="eyebrow">PETIT BILAN, GRANDE POUSSE</span><h2 id="tracker-title">Tes journées, une à une.</h2></div><span class="seven-badge">${icon('calendar')} ${DAYS} jours</span></div><div class="week-grid" aria-label="Choisir une journée">${stats.statuses.map((result, day) => {
-    const isFuture = day > index;
-    return `<button class="day-cell ${day === activeDay ? 'selected' : ''} ${result || ''} ${isFuture ? 'future' : ''}" data-action="day" data-day="${day}" aria-pressed="${day === activeDay}" aria-label="Jour ${day + 1}, ${dateLabel(addDays(state.startDate, day))}, ${result === 'success' ? 'réussi' : result === 'failure' ? 'craqué' : isFuture ? 'à venir' : 'à renseigner'}"><span class="day-name">J${day + 1}</span><span class="day-circle">${result === 'success' ? icon('check') : result === 'failure' ? icon('heart') : isFuture ? icon('lock') : '<span class="day-dot"></span>'}</span><span class="day-date">${day === index ? '<span class="long-date">Aujourd’hui</span><span class="short-date">Auj.</span>' : dateLabel(addDays(state.startDate, day))}</span></button>`;
-  }).join('')}</div><div class="daily-divider"></div><div class="daily-title"><span>${future ? icon('lock') : icon('sun')} ${current ? 'Aujourd’hui' : `Jour ${activeDay + 1}`} <span class="date-light">· ${dateLabel(date, { weekday: 'long', month: 'long' })}</span></span>${status ? `<span class="saved-status ${status}">${icon('check')} ${connection === 'pending' ? 'En attente' : 'Enregistré'}</span>` : ''}</div><h3>${future ? 'Chaque chose en son temps.' : status === 'success' ? 'Une belle victoire pour ton jardin !' : status === 'failure' ? 'Une pause, puis on repart.' : 'Alors, cette journée sans sucre ?'}</h3><p class="daily-description">${future ? 'Tu pourras noter ton résultat à partir de cette date.' : status === 'success' ? `${selected.plant} te dit merci. Tu peux corriger ton bilan si besoin.` : status === 'failure' ? 'Un écart ne remet pas tes victoires à zéro. Demain, on continue.' : 'Fais ton bilan en fin de journée. Promis, ici on ne juge pas.'}</p><div class="result-buttons"><button class="result-button success ${status === 'success' ? 'chosen' : ''}" data-action="record" data-status="success" ${disabled ? 'disabled' : ''} aria-pressed="${status === 'success'}">${icon('check')}<span>J’ai tenu bon<small>Les deux règles respectées</small></span>${status === 'success' ? '<span class="result-check">✓</span>' : ''}</button><button class="result-button failure ${status === 'failure' ? 'chosen' : ''}" data-action="record" data-status="failure" ${disabled ? 'disabled' : ''} aria-pressed="${status === 'failure'}">${icon('heart')}<span>J’ai craqué<small>Ça arrive, on continue</small></span>${status === 'failure' ? '<span class="result-check">✓</span>' : ''}</button></div>${status ? `<button class="text-button undo" data-action="undo" ${disabled ? 'disabled' : ''}>Effacer ce bilan</button>` : `<p class="daily-hint">${icon('info')} Les jours passés peuvent aussi être renseignés.</p>`}</section>`;
-}
-function preparationCard() {
-  return `<section class="tracker-card panel preparation-panel" aria-labelledby="tracker-title">
-    <div class="card-heading"><div><span class="eyebrow">AVANT LE DÉPART</span><h2 id="tracker-title">On se prépare tranquillement.</h2></div><span class="seven-badge">${icon('calendar')} ${dateLabel(state.startDate)}</span></div>
-    <p class="daily-description">Le défi commence le ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })}. D’ici là, quelques idées pour bien démarrer :</p>
-    ${preparationCalendar()}
-    <ul class="preparation-tips">
-      <li><strong>Prévois quelques repas</strong><span>Fais le plein de légumes, de fruits entiers et d’aliments simples à cuisiner.</span></li>
-      <li><strong>Garde les féculents</strong><span>Pâtes, riz et pain restent au menu ; choisis-les complets ou semi-complets quand tu peux.</span></li>
-      <li><strong>Prépare tes encas</strong><span>Un fruit entier, un yaourt nature sans sucre ajouté ou quelques noix non salées feront l’affaire.</span></li>
-      <li><strong>Change les boissons</strong><span>Prévois de l’eau, du thé ou une infusion sans sucre à la place des boissons sucrées.</span></li>
-    </ul>
-    <p class="daily-hint">${icon('info')} Le premier bilan sera disponible le ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })}.</p>
-    <button class="text-button" data-action="navigate" data-page="rules">Relire les règles du défi</button>
-    <p class="rules-sources">Liens utiles : <a href="https://www.mangerbouger.fr/manger-mieux" target="_blank" rel="noopener noreferrer">préparer des repas variés</a> · <a href="https://www.mangerbouger.fr/l-essentiel/les-recommandations-sur-l-alimentation-l-activite-physique-et-la-sedentarite/reduire/reduire-les-boissons-sucrees-aliments-gras-sucres-sales-et-ultra-transformes" target="_blank" rel="noopener noreferrer">boissons et produits ultra-transformés</a></p>
-  </section>`;
-}
-function preparationCalendar() {
-  return `<div class="preparation-calendar" aria-label="Calendrier du défi"><div class="week-grid">${Array.from({ length: DAYS }, (_, day) => {
-    const date = addDays(state.startDate, day);
-    return `<div class="day-cell ${day === DAYS - 1 ? 'final-day' : ''}" aria-label="${dateLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })}${day === DAYS - 1 ? ', dernier jour du défi' : ''}"><span class="day-name">${dateLabel(date, { weekday: 'short', day: undefined, month: undefined })}</span><span class="day-circle">${dateLabel(date, { day: 'numeric', month: undefined })}</span><span class="day-date">${day === DAYS - 1 ? 'Fin' : `J${day + 1}`}</span></div>`;
-  }).join('')}</div><p class="calendar-end">Dernier bilan : ${dateLabel(addDays(state.startDate, DAYS - 1), { weekday: 'long', day: 'numeric', month: 'long' })}.</p></div>`;
-}
 function extensionVote() {
   if (!['final', 'finished'].includes(challengePhase(state))) return '';
   const summary = voteSummary(state);
@@ -135,32 +105,6 @@ function extensionVote() {
     <div class="vote-tally" aria-live="polite"><strong>${summary.yes} pour · ${summary.no} contre</strong><span>${summary.total} / 4 votes</span></div>
     <ul class="vote-participants">${PEOPLE.map(person => `<li><span>${person.name}</span><span>${state.votes?.[person.id] === 'yes' ? 'Pour' : state.votes?.[person.id] === 'no' ? 'Contre' : 'Pas encore voté'}</span></li>`).join('')}</ul>
     <p class="vote-result" role="status">${decision}</p>
-  </section>`;
-}
-function plantCard(stats) {
-  const copy = stats.mood === 'happy' ? ['En pleine forme !', 'Ta dernière victoire lui a donné des ailes. Continue à la faire pousser.'] : stats.mood === 'sad' ? ['Un peu raplapla…', 'Elle a besoin d’un peu de douceur. La prochaine victoire lui rendra le sourire.'] : ['Prête à grandir !', 'Elle attend ta première petite victoire. Prenez soin l’un de l’autre.'];
-  return `<aside class="plant-card ${profileColor(state, selected.id)}" aria-labelledby="plant-title"><div class="plant-card-top"><span class="eyebrow">TA PETITE COMPAGNE</span><span class="plant-label">${selected.emoji} ${selected.plant}</span></div><div class="plant-stage"><span class="plant-spark">${stats.mood === 'sad' ? '☁' : '✳'}</span>${mascot(selected, stats.mood, 'dashboard-mascot')}</div><span class="mood-pill ${stats.mood}">${stats.mood === 'happy' ? icon('sun') : stats.mood === 'sad' ? icon('heart') : icon('sprout')}${copy[0]}</span><h2 id="plant-title">${selected.plant} croit en toi.</h2><p>${copy[1]}</p><div class="plant-progress"><div><span>Petites victoires</span><strong>${stats.successes} / ${DAYS}</strong></div><div class="progress-track" role="progressbar" aria-label="Jours réussis" aria-valuemin="0" aria-valuemax="${DAYS}" aria-valuenow="${stats.successes}"><span style="width:${stats.successes / DAYS * 100}%"></span></div></div></aside>`;
-}
-function leaderboard() {
-  const rows = ranking(state);
-  const total = rows.reduce((sum, person) => sum + person.successes, 0);
-  return `<section class="leaderboard panel" aria-labelledby="leaderboard-title"><div class="card-heading"><div><span class="eyebrow">LA FORCE DU COLLECTIF</span><h2 id="leaderboard-title">Le jardin des complices ${icon('trophy')}</h2></div><span class="group-total">${icon('sprout')}<strong>${total}</strong> / ${PEOPLE.length * DAYS} victoires ensemble</span></div><div class="leaderboard-head"><span>COMPLICE</span><span>LE DÉFI</span><span>JOURS RÉUSSIS</span></div><ol class="ranking-list">${rows.map(person => `<li class="rank-row ${person.id === selected.id ? 'is-you' : ''}"><span class="rank-number ${person.rank === 1 && person.successes ? 'first' : ''}">${person.rank || '—'}</span><span class="rank-avatar ${profileColor(state, person.id)}">${mascot(person, person.mood)}</span><div class="rank-person"><strong>${person.name}${person.id === selected.id ? '<span class="you-badge">Toi</span>' : ''}</strong><span>${person.mood === 'happy' ? `${person.plant} rayonne` : person.mood === 'sad' ? `${person.plant} reprend son souffle` : `${person.plant} attend sa première pousse`}${person.streak > 1 ? ` <span class="streak-inline">· ${person.streak} de suite ${icon('fire')}</span>` : ''}</span></div><div class="mini-week" aria-label="Défi de ${person.name}">${person.statuses.map((status, day) => `<span class="mini-day ${status || ''} ${day > dayIndex(state.startDate) ? 'future' : ''}" title="Jour ${day + 1} : ${status === 'success' ? 'réussi' : status === 'failure' ? 'craqué' : 'sans bilan'}">${status === 'success' ? icon('check') : status === 'failure' ? '<span>·</span>' : ''}</span>`).join('')}</div><div class="rank-score"><strong>${person.successes}<span>/ ${DAYS}</span></strong></div></li>`).join('')}</ol><div class="leaderboard-foot"><span><i class="legend-success"></i>Réussi <i class="legend-failure"></i>Craqué <i class="legend-empty"></i>Pas encore de bilan</span><span>À égalité ? Même place, même fierté.</span></div></section>`;
-}
-function mealsCard() {
-  const index = dayIndex(state.startDate);
-  const disabled = busy || !store || ['connecting', 'offline', 'pending', 'error'].includes(connection) || activeDay > index;
-  return `<section class="meal-journal panel" aria-labelledby="meals-title"><div class="card-heading"><div><span class="eyebrow">DANS MON ASSIETTE</span><h2 id="meals-title">Le carnet de ${selected.name}</h2></div><span class="journal-date">${dateLabel(addDays(state.startDate, activeDay), { weekday: 'short' })}</span></div>
-    <p class="journal-intro">Raconte tes repas avec tes mots : plats, boissons, encas… Pas besoin de compter les calories.</p>
-    ${jokerCard()}
-    <div class="journal-days" role="group" aria-label="Jour du carnet">${Array.from({ length: DAYS }, (_, day) => `<button data-action="day" data-day="${day}" aria-pressed="${day === activeDay}" ${day > index ? 'disabled' : ''}>${dateLabel(addDays(state.startDate, day))}</button>`).join('')}</div>
-    <div class="meal-grid">${MEAL_TYPES.map(type => {
-      const meal = state.meals?.[mealKey(selected.id, activeDay, type.id)];
-      const id = mealKey(selected.id, activeDay, type.id);
-      const status = meal && state.analysisStates?.[id]?.mealVersion === meal.version ? state.analysisStates[id]?.status : null;
-      const analyzing = pendingAnalyses.has(id) || status === 'pending';
-      return `<article class="meal-note ${meal ? 'has-meal' : ''}"><h3><span aria-hidden="true">${type.emoji}</span> ${type.label}</h3>${meal ? `<p class="meal-text">${escape(meal.text)}</p><p class="analysis-caption">${analyzing ? '⏳ Analyse en cours…' : status === 'done' ? '✓ Analyse terminée · contrôle d’Abdennour' : status === 'error' ? 'Analyse indisponible · ton repas est sauvegardé' : 'Analyse à lancer'}</p>` : '<p class="meal-empty">Ton assiette attend son histoire.</p>'}<div class="meal-actions"><button class="text-button" data-action="edit-meal" data-type="${type.id}" ${disabled ? 'disabled' : ''}>${meal ? 'Modifier' : '+ Raconter'}</button>${meal && status !== 'done' ? `<button class="text-button" data-action="analyze-meal" data-meal="${id}" ${disabled || pendingAnalyses.has(id) ? 'disabled' : ''}>${analyzing ? 'Vérifier l’analyse' : 'Relancer l’analyse'}</button>` : ''}</div></article>`;
-    }).join('')}</div>
-    <p class="journal-foot">Le texte est envoyé à GPT‑6 Luna après chaque ajout ou modification. Les alertes sont réservées à Abdennour : seule sa validation consomme un joker. Un repas vide ne compte pas. Ton bilan quotidien reste à renseigner toi-même.</p>
   </section>`;
 }
 function mealDialog(typeId) {
@@ -184,12 +128,6 @@ async function submitMeal(event) {
   catch (error) { dialog.querySelector('#meal-error').textContent = friendlyError(error); }
   finally { mealBusy = false; dialog.querySelectorAll('button,textarea').forEach(item => { item.disabled = false; }); }
   if (success) await requestAnalysis(mealKey(saved.participantId, saved.day, saved.type));
-}
-function jokerCard() {
-  return `<div class="joker-strip" aria-label="Jokers du défi">${PEOPLE.map(person => {
-    const count = state.jokerCounts?.[person.id]?.confirmed || 0;
-    return `<div class="joker-person ${person.id === selected.id ? 'is-you' : ''}"><strong>${person.name}</strong><span class="joker-dots" aria-hidden="true">${Array.from({ length: 3 }, (_, index) => `<i class="${index < count ? 'used' : ''}">✦</i>`).join('')}</span><small>${Math.min(count, 3)} / 3 utilisé${count > 1 ? 's' : ''}${count > 3 ? ` · ${count - 3} dépassement${count > 4 ? 's' : ''}` : ''}</small></div>`;
-  }).join('')}</div>${selected.id === 'abdennour' ? '<button class="admin-entry" data-action="admin-open">🔐 Mon espace de contrôle</button>' : ''}`;
 }
 async function requestAnalysis(id) {
   if (!store) return;
@@ -234,15 +172,114 @@ async function loginAdmin(event) {
   catch (error) { adminLoginDialog(friendlyError(error)); }
   finally { adminBusy = false; }
 }
-function dashboard() {
+const TABS = [
+  { id: 'meals', label: 'Carnet', icon: 'meal' },
+  { id: 'calendar', label: 'Calendrier', icon: 'calendar' },
+  { id: 'today', label: 'Aujourd’hui', icon: 'sprout' },
+  { id: 'ranking', label: 'Classement', icon: 'trophy' },
+  { id: 'rules', label: 'Règles', icon: 'book' },
+];
+function tabBar() {
+  return `<nav class="tab-bar" aria-label="Sections du jardin">${TABS.map(tab => `<button class="tab ${tab.id === 'today' ? 'tab-main' : ''} ${page === tab.id ? 'active' : ''}" data-action="navigate" data-page="${tab.id}" ${page === tab.id ? 'aria-current="page"' : ''}><span class="tab-icon">${icon(tab.icon)}</span><span class="tab-label">${tab.label}</span></button>`).join('')}</nav>`;
+}
+function banner() {
+  return `${['offline', 'pending', 'error'].includes(connection) ? `<div class="connection-banner" role="status">${icon('info')}${connection === 'error' ? 'La connexion au jardin est interrompue. Recharge cette page pour réessayer.' : connection === 'pending' ? 'Ta modification attend sa confirmation. Garde cette page ouverte pendant l’envoi.' : 'Le jardin partagé est momentanément hors connexion. Les bilans seront disponibles quand la connexion reviendra.'}${connection === 'error' ? '<button class="outline-button" data-action="retry">Réessayer</button>' : ''}</div>` : ''}`;
+}
+const offline = () => busy || !store || ['connecting', 'offline', 'pending', 'error'].includes(connection);
+function pageTitle(title, aside = '') {
+  return `<header class="page-head"><h1>${title}</h1>${aside}</header>${banner()}`;
+}
+function moodCopy(stats, status) {
+  if (status === 'success') return [`${selected.plant} rayonne`, 'Bilan du jour enregistré. Bravo !'];
+  if (status === 'failure') return [`${selected.plant} reprend son souffle`, 'Un écart n’efface pas tes victoires.'];
+  if (stats.mood === 'happy') return [`${selected.plant} est en pleine forme`, 'Alors, cette journée sans sucre ?'];
+  if (stats.mood === 'sad') return [`${selected.plant} a besoin de douceur`, 'Une victoire aujourd’hui lui rendra le sourire.'];
+  return [`${selected.plant} est prête à grandir`, 'Alors, cette journée sans sucre ?'];
+}
+function resultButtons(day, status, compact = false) {
+  const disabled = offline();
+  return `<div class="choice-buttons ${compact ? 'compact' : ''}"><button class="choice success ${status === 'success' ? 'chosen' : ''}" data-action="record" data-status="success" data-day="${day}" aria-pressed="${status === 'success'}" ${disabled ? 'disabled' : ''}>${icon('check')}<span>J’ai tenu</span></button><button class="choice failure ${status === 'failure' ? 'chosen' : ''}" data-action="record" data-status="failure" data-day="${day}" aria-pressed="${status === 'failure'}" ${disabled ? 'disabled' : ''}>${icon('heart')}<span>J’ai craqué</span></button></div>`;
+}
+function todayView(stats, index) {
+  const color = profileColor(state, selected.id);
+  const live = index >= 0 && index < DAYS;
+  const status = live ? stats.statuses[index] : null;
+  const mood = status === 'success' ? 'happy' : status === 'failure' ? 'sad' : stats.mood;
+  const [title, line] = live ? moodCopy(stats, status) : index < 0
+    ? [`Départ ${index === -1 ? 'demain' : `dans ${-index} jours`}`, `Le défi commence le ${dateLabel(state.startDate, { weekday: 'long', day: 'numeric', month: 'long' })}.`]
+    : ['Défi terminé', `${stats.successes} jour${stats.successes > 1 ? 's' : ''} réussi${stats.successes > 1 ? 's' : ''} sur ${DAYS}. Bravo d’avoir joué le jeu !`];
+  const when = live ? `Jour ${index + 1} / ${DAYS} · ${dateLabel(addDays(state.startDate, index), { weekday: 'long', day: 'numeric', month: 'long' })}` : `${dateLabel(state.startDate)} — ${dateLabel(addDays(state.startDate, DAYS - 1))}`;
+  const vote = ['final', 'finished'].includes(challengePhase(state)) ? `<button class="link-chip" data-action="navigate" data-page="calendar">${icon('people')} ${state.votes?.[selected.id] ? 'Voir le vote du groupe' : 'Voter pour la suite'}</button>` : '';
+  return `${banner()}<section class="hero ${color}" aria-labelledby="hero-title">
+    <div class="hero-meta"><span>${when}</span>${badge()}</div>
+    <div class="hero-stage">${mascot(selected, mood, 'hero-mascot')}</div>
+    <h1 id="hero-title">${title}</h1>
+    <p class="hero-line">${line}</p>
+    ${live ? resultButtons(index, status) : index < 0 ? `<button class="link-chip" data-action="navigate" data-page="rules">${icon('book')} Relire les règles</button>` : ''}
+    <div class="hero-foot"><span><strong>${stats.successes}</strong>/${DAYS} réussis</span><span>${icon('fire')}<strong>${stats.streak}</strong> de suite</span>${status ? `<button class="text-button" data-action="undo" data-day="${index}" ${offline() ? 'disabled' : ''}>Effacer</button>` : vote}</div>
+  </section>`;
+}
+function calendarView(stats, index) {
+  const day = Math.max(0, Math.min(activeDay, DAYS - 1));
+  const status = stats.statuses[day];
+  const future = day > index;
+  const cells = Array.from({ length: DAYS }, (_, d) => {
+    const result = stats.statuses[d];
+    const isFuture = d > index;
+    return `<button class="cal-day ${result || ''} ${isFuture ? 'future' : ''} ${d === day ? 'selected' : ''} ${d === index ? 'today' : ''}" data-action="day" data-day="${d}" aria-pressed="${d === day}" aria-label="Jour ${d + 1}, ${dateLabel(addDays(state.startDate, d), { weekday: 'long', day: 'numeric', month: 'long' })}, ${result === 'success' ? 'réussi' : result === 'failure' ? 'craqué' : isFuture ? 'à venir' : 'à renseigner'}"><small>${dateLabel(addDays(state.startDate, d), { weekday: 'narrow', day: undefined, month: undefined })}</small><span>${result === 'success' ? icon('check') : result === 'failure' ? icon('heart') : dateLabel(addDays(state.startDate, d), { day: 'numeric', month: undefined })}</span></button>`;
+  }).join('');
+  return `${pageTitle('Mon calendrier', `<span class="head-chip">${stats.successes} ✓ · ${stats.failures} ✗ · ${DAYS - stats.recorded} sans bilan</span>`)}
+    <section class="card cal-card"><div class="cal-grid">${cells}</div>
+      <div class="cal-legend"><span><i class="success"></i>Tenu</span><span><i class="failure"></i>Craqué</span><span><i></i>Sans bilan</span></div></section>
+    <section class="card day-detail"><div class="row-between"><strong>Jour ${day + 1} · ${dateLabel(addDays(state.startDate, day), { weekday: 'long', day: 'numeric', month: 'long' })}</strong>${status ? `<span class="pill ${status}">${status === 'success' ? 'Tenu' : 'Craqué'}</span>` : ''}</div>
+      ${future ? `<p class="muted-line">${icon('lock')} Cette journée n’a pas encore commencé.</p>` : `${resultButtons(day, status, true)}${status ? `<button class="text-button" data-action="undo" data-day="${day}" ${offline() ? 'disabled' : ''}>Effacer ce bilan</button>` : '<p class="muted-line">Un oubli ? Les jours passés se renseignent ici.</p>'}`}
+    </section>${extensionVote()}`;
+}
+function mealsView() {
+  const index = dayIndex(state.startDate);
+  if (index < 0) return `${pageTitle('Mon carnet')}<section class="card"><p class="muted-line">${icon('lock')} Le carnet ouvre le ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })}.</p></section>`;
+  const day = Math.max(0, Math.min(activeDay, index, DAYS - 1));
+  const disabled = offline() || day > index;
+  const mine = state.jokerCounts?.[selected.id]?.confirmed || 0;
+  const chips = Array.from({ length: Math.min(index, DAYS - 1) + 1 }, (_, d) => `<button class="chip ${d === day ? 'active' : ''}" data-action="day" data-day="${d}" aria-pressed="${d === day}">${d === index ? 'Auj.' : dateLabel(addDays(state.startDate, d), { weekday: 'short', day: 'numeric', month: undefined })}</button>`).reverse().join('');
+  const rows = MEAL_TYPES.map(type => {
+    const id = mealKey(selected.id, day, type.id);
+    const meal = state.meals?.[id];
+    const status = meal && state.analysisStates?.[id]?.mealVersion === meal.version ? state.analysisStates[id]?.status : null;
+    const analyzing = pendingAnalyses.has(id) || status === 'pending';
+    const caption = !meal ? '' : analyzing ? '⏳ Analyse…' : status === 'done' ? '✓ Analysé' : status === 'error' ? 'Analyse indisponible' : '';
+    return `<li class="meal-row ${meal ? 'filled' : ''}"><button class="meal-main" data-action="edit-meal" data-type="${type.id}" ${disabled ? 'disabled' : ''}><span class="meal-emoji" aria-hidden="true">${type.emoji}</span><span class="meal-body"><strong>${type.label}</strong><span>${meal ? escape(meal.text) : 'Ajouter'}</span></span>${meal ? '' : `<span class="meal-plus">${icon('plus')}</span>`}</button>${caption || (meal && status !== 'done') ? `<div class="meal-meta"><small>${caption}</small>${meal && status !== 'done' ? `<button class="text-button" data-action="analyze-meal" data-meal="${id}" ${disabled || pendingAnalyses.has(id) ? 'disabled' : ''}>${analyzing ? 'Vérifier' : 'Analyser'}</button>` : ''}</div>` : ''}</li>`;
+  }).join('');
+  return `${pageTitle('Mon carnet', `<span class="head-chip" title="Jokers utilisés">${Array.from({ length: 3 }, (_, i) => `<i class="joker ${i < mine ? 'used' : ''}">✦</i>`).join('')} ${Math.max(0, 3 - mine)} joker${3 - mine > 1 ? 's' : ''}</span>`)}
+    <div class="chip-row" role="group" aria-label="Jour du carnet">${chips}</div>
+    <ul class="card meal-list">${rows}</ul>
+    <p class="fine-print">Chaque repas est relu par GPT‑6 Luna ; seul Abdennour peut valider une alerte, qui consomme alors un joker. Ton bilan reste à faire toi-même.</p>
+    ${selected.id === 'abdennour' ? '<button class="link-chip" data-action="admin-open">🔐 Mon espace de contrôle</button>' : ''}`;
+}
+function rankingView() {
+  const rows = ranking(state);
+  const total = rows.reduce((sum, person) => sum + person.successes, 0);
+  return `${pageTitle('Classement', `<span class="head-chip">${icon('sprout')} ${total} / ${PEOPLE.length * DAYS} ensemble</span>`)}
+    <ol class="card rank-list">${rows.map(person => `<li class="rank-item ${person.id === selected.id ? 'is-you' : ''}"><span class="rank-pos ${person.rank === 1 && person.successes ? 'first' : ''}">${person.rank || '–'}</span><span class="rank-avatar ${profileColor(state, person.id)}">${mascot(person, person.mood)}</span><div class="rank-info"><div class="row-between"><strong>${person.name}${person.id === selected.id ? ' <small>(toi)</small>' : ''}</strong><span class="rank-points"><strong>${person.successes}</strong>/${DAYS}</span></div><div class="bar"><span style="width:${person.successes / DAYS * 100}%"></span></div><small>${person.failures} craqué${person.failures > 1 ? 's' : ''}${person.streak > 1 ? ` · ${person.streak} de suite 🔥` : ''}${person.best > 1 ? ` · record ${person.best}` : ''}</small></div></li>`).join('')}</ol>
+    <p class="fine-print">À égalité, même place. Un jour sans bilan ne compte pas comme un échec.</p>`;
+}
+function rulesView() {
+  const rules = [
+    ['🍬', 'Pas de sucres ajoutés', 'Pas de sucre blanc ou roux, miel, sirops, bonbons, biscuits, pâtisseries ni boissons sucrées. Lisez les ingrédients : la ligne « dont sucres » inclut aussi les sucres naturels.'],
+    ['🏭', 'Pas d’ultra-transformés', 'Sodas light, snacks aromatisés, nuggets industriels ou nouilles instantanées sont exclus, même sans sucre. Un aliment en conserve ou surgelé n’est pas forcément ultra-transformé.'],
+    ['🍎', 'Les fruits restent', 'Les fruits entiers sont autorisés. Préférez-les aux jus, et gardez l’eau comme boisson habituelle.'],
+    ['🍝', 'Les féculents aussi', 'Pâtes nature, riz, pain simple, pommes de terre et légumineuses sont les bienvenus. Le défi ne supprime pas les glucides.'],
+    ['✅', 'Un bilan par jour', 'Chaque journée qui respecte les deux règles vaut un point, jusqu’à 13. Un écart se note simplement, sans sauter de repas pour compenser.'],
+  ];
+  return `${pageTitle('Règles', `<span class="head-chip">${dateLabel(state.startDate)} → ${dateLabel(addDays(state.startDate, DAYS - 1))}</span>`)}
+    <div class="card rule-list">${rules.map(([emoji, title, text], i) => `<details ${i < 2 ? 'open' : ''}><summary><span aria-hidden="true">${emoji}</span>${title}</summary><p>${text}</p></details>`).join('')}</div>
+    <p class="fine-print">13 jours, du ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })} au ${dateLabel(addDays(state.startDate, DAYS - 1), { day: 'numeric', month: 'long' })}. Le dernier jour, chacun vote pour prolonger ou s’arrêter. Liens utiles : <a href="https://www.mangerbouger.fr/manger-mieux/s-informer-sur-les-produits-qu-on-achete/comprendre-les-informations-nutritionnelles-et-les-etiquettes/les-aliments-ultra-transformes-pourquoi-moins-en-manger" target="_blank" rel="noopener noreferrer">ultra-transformés</a> · <a href="https://www.mangerbouger.fr/l-essentiel/les-recommandations-sur-l-alimentation-l-activite-physique-et-la-sedentarite/aller-vers/aller-vers-les-feculents-complets" target="_blank" rel="noopener noreferrer">féculents</a></p>`;
+}
+function appView() {
   const index = dayIndex(state.startDate);
   const stats = personStats(state, selected.id);
-  const range = `${dateLabel(state.startDate)} — ${dateLabel(addDays(state.startDate, DAYS - 1), { year: 'numeric' })}`;
-  const dayText = index < 0 ? `Départ le ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })}` : index >= DAYS ? 'Défi terminé' : `Jour ${index + 1} sur ${DAYS}`;
-  return `${header()}<main id="main" class="dashboard-main"><section class="dashboard-title"><div><div class="title-eyebrow"><span class="eyebrow">BIENVENUE DANS TON PETIT JARDIN</span>${badge()}</div><h1>Salut, ${selected.name}<span class="greeting-sun">${icon('sun')}</span></h1><p>Chaque jour sans sucre, c’est une nouvelle pousse.</p></div><div class="challenge-date"><span>${icon('calendar')}${range}</span><strong><span class="small-dot"></span>${dayText}</strong></div></section>${['offline', 'pending', 'error'].includes(connection) ? `<div class="connection-banner" role="status">${icon('info')}${connection === 'error' ? 'La connexion au jardin est interrompue. Recharge cette page pour réessayer.' : connection === 'pending' ? 'Ta modification attend sa confirmation. Garde cette page ouverte pendant l’envoi.' : 'Le jardin partagé est momentanément hors connexion. Les bilans seront disponibles quand la connexion reviendra.'}${connection === 'error' ? '<button class="outline-button" data-action="retry">Réessayer</button>' : ''}</div>` : ''}<section class="stats-grid" aria-label="Ton bilan du défi"><div class="stat-card"><span class="stat-icon stat-green">${icon('sprout')}</span><div><span>Jours réussis</span><strong>${stats.successes}<small> / ${DAYS}</small></strong></div><span class="stat-caption">${stats.successes ? 'Bien joué !' : 'Tout peut pousser'}</span></div><div class="stat-card"><span class="stat-icon stat-orange">${icon('fire')}</span><div><span>Série en cours</span><strong>${stats.streak}<small> ${stats.streak > 1 ? 'jours' : 'jour'}</small></strong></div><span class="stat-caption">${stats.streak > 1 ? 'Ça pousse fort' : 'Une pousse à la fois'}</span></div><div class="stat-card"><span class="stat-icon stat-purple">${icon('trophy')}</span><div><span>Ta place au jardin</span><strong>${ranking(state).find(person => person.id === selected.id).rank ? '#' + ranking(state).find(person => person.id === selected.id).rank : '—'}<small> / 4</small></strong></div><span class="stat-caption">${ranking(state).some(person => person.recorded) ? 'Ensemble, on avance' : 'Le défi commence'}</span></div></section><div class="dashboard-grid">${selectedDayCard(stats, index)}${plantCard(stats)}</div>${mealsCard()}${extensionVote()}${leaderboard()}<div class="kind-note">${icon('heart')}<p><strong>Une journée ratée n’est pas un défi raté.</strong> Tes victoires restent, ta plante t’attend. On continue ensemble.</p><span>✳</span></div></main>${footer()}`;
-}
-function rulesPage() {
-  return `${header()}<main id="main" class="rules-main"><h1>Les règles du défi</h1>${challengeRules(false)}<section class="start-settings panel"><div><h2>Du ${dateLabel(state.startDate, { day: 'numeric', month: 'long' })} au ${dateLabel(addDays(state.startDate, DAYS - 1), { day: 'numeric', month: 'long', year: 'numeric' })}</h2><p>Treize journées, avec un bilan réussi ou craqué pour chacune. Le dernier jour, chacun peut voter pour prolonger le défi ou s’arrêter ici.</p></div></section><button class="solid-button back-garden" data-action="navigate" data-page="dashboard">${icon('sprout')} Retour au jardin</button></main>${footer()}`;
+  const content = page === 'meals' ? mealsView() : page === 'calendar' ? calendarView(stats, index) : page === 'ranking' ? rankingView() : page === 'rules' ? rulesView() : todayView(stats, index);
+  return `${header()}<main id="main" class="app-main page-${page}">${content}</main>${tabBar()}`;
 }
 function render() {
   const focused = document.activeElement?.closest('[data-action]');
@@ -256,7 +293,7 @@ function render() {
     root.innerHTML = `${header(true)}<main id="main" class="error-page"><span>🌱</span><h1>Le jardin a besoin d’un instant.</h1><p>${escape(fatalError)}</p><button class="solid-button" data-action="retry">${icon('refresh')} Réessayer</button></main>`;
     return;
   }
-  root.innerHTML = !selected ? home() : page === 'rules' ? rulesPage() : dashboard();
+  root.innerHTML = !selected ? home() : appView();
   if (focusAction) {
     const candidate = Array.from(root.querySelectorAll('[data-action]')).find(element => element.dataset.action === focusAction && element.dataset.day === focusDay && element.dataset.status === focusStatus && element.dataset.person === focusPerson && element.dataset.page === focusPage && element.dataset.vote === focusVote);
     candidate?.focus({ preventScroll: true });
@@ -359,15 +396,15 @@ async function onAction(event) {
       finally { mealBusy = false; dialog.querySelectorAll('button,textarea').forEach(item => { item.disabled = false; }); }
       break;
     }
-    case 'home': selected = null; preference('person', null); page = 'dashboard'; homeRulesOpen = false; render(); window.scrollTo(0, 0); break;
+    case 'home': selected = null; preference('person', null); page = 'today'; homeRulesOpen = false; render(); window.scrollTo(0, 0); break;
     case 'select':
       selected = PEOPLE.find(person => person.id === button.dataset.person);
       if (!selected) return;
-      preference('person', selected.id); page = 'dashboard'; activeDay = Math.max(0, Math.min(DAYS - 1, dayIndex(state.startDate)));
+      preference('person', selected.id); page = 'today'; activeDay = Math.max(0, Math.min(DAYS - 1, dayIndex(state.startDate)));
       if (dialog.open) dialog.close();
       render(); window.scrollTo(0, 0); document.querySelector('.dashboard-title h1')?.setAttribute('tabindex', '-1'); document.querySelector('.dashboard-title h1')?.focus({ preventScroll: true });
       break;
-    case 'navigate': page = button.dataset.page; render(); window.scrollTo(0, 0); break;
+    case 'navigate': page = PAGES.includes(button.dataset.page) ? button.dataset.page : 'today'; preference('page', page); render(); window.scrollTo(0, 0); break;
     case 'day': activeDay = Number(button.dataset.day); render(); break;
     case 'profiles': profilesDialog(); break;
     case 'toggle-home-rules':
@@ -398,7 +435,7 @@ async function onAction(event) {
     }
     case 'invite': inviteDialog(); break;
     case 'close-dialog': if (!settingsBusy && !mealBusy && !adminBusy) dialog.close(); break;
-    case 'record': await record(button.dataset.status); break;
+    case 'record': if (button.dataset.day !== undefined) activeDay = Number(button.dataset.day); await record(button.dataset.status); break;
     case 'vote': {
       if (busy || !store || !selected || !['final', 'finished'].includes(challengePhase(state))) return;
       const personId = selected.id;
@@ -411,6 +448,7 @@ async function onAction(event) {
       break;
     }
     case 'undo':
+      if (button.dataset.day !== undefined) activeDay = Number(button.dataset.day);
       openDialog(`<span class="dialog-feature-icon">${icon('refresh')}</span><h2>Effacer ce bilan ?</h2><p>Le jour ${activeDay + 1} de ${selected.name} redeviendra une journée à renseigner. Tu pourras le compléter à nouveau.</p><div class="dialog-buttons"><button class="outline-button" data-action="close-dialog">Garder le bilan</button><button class="solid-button" data-action="confirm-undo">Effacer</button></div>`);
       break;
     case 'confirm-undo':
@@ -462,7 +500,7 @@ if (document.modelContext?.registerTool) {
   const lifecycle = new AbortController();
   const tools = [
     { name: 'read_nsodod_garden', title: "Lire le jardin NSOD'OD", description: 'Read the 13-day challenge (November 29 to December 11, 2026), profile scores and recorded results.', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true }, execute: () => ({ startDate: state.startDate, endDate: addDays(state.startDate, DAYS - 1), selected: selected?.id || null, ranking: ranking(state), votes: state.votes || {}, connection }) },
-    { name: 'select_nsodod_profile', title: 'Choisir un profil', description: 'Choose one of the four profiles and open its dashboard. Does not record a result.', inputSchema: { type: 'object', properties: { participantId: { type: 'string', enum: PEOPLE.map(person => person.id) } }, required: ['participantId'], additionalProperties: false }, execute: ({ participantId }) => { const person = PEOPLE.find(item => item.id === participantId); if (!person) throw new Error('Unknown profile'); selected = person; preference('person', person.id); page = 'dashboard'; render(); return { selected: person.id }; } },
+    { name: 'select_nsodod_profile', title: 'Choisir un profil', description: 'Choose one of the four profiles and open its dashboard. Does not record a result.', inputSchema: { type: 'object', properties: { participantId: { type: 'string', enum: PEOPLE.map(person => person.id) } }, required: ['participantId'], additionalProperties: false }, execute: ({ participantId }) => { const person = PEOPLE.find(item => item.id === participantId); if (!person) throw new Error('Unknown profile'); selected = person; preference('person', person.id); page = 'today'; render(); return { selected: person.id }; } },
   ];
   for (const tool of tools) {
     try { Promise.resolve(document.modelContext.registerTool(tool, { signal: lifecycle.signal })).catch(() => {}); } catch { /* Optional experimental browser capability. */ }
