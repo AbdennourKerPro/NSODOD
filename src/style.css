@@ -488,6 +488,11 @@ body:has(.tab-bar) .brand-mark .icon { width: 22px; height: 22px; }
 .hero-foot .icon { width: 15px; height: 15px; color: #c8834f; }
 .hero-foot strong { color: var(--ink); }
 .hero-foot .link-chip { margin-top: 0; padding: 6px 11px; font-size: 12px; }
+.missed-day { width: 100%; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 16px; background: #fff7e8; border: 1px solid #f1dfba; color: #7a5a2c; font-size: 13px; text-align: left; }
+.missed-day > .icon { width: 18px; height: 18px; color: #c8834f; }
+.missed-day > span:first-of-type { flex: 1; min-width: 0; }
+.missed-day > span:first-of-type::first-letter { text-transform: uppercase; }
+.missed-day-cta { flex-shrink: 0; padding: 6px 11px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; }
 
 /* Calendar */
 .cal-card { padding: 14px; }
