@@ -220,7 +220,7 @@ export async function createStore(onState, onConnection, config = firebaseConfig
       const analysisStates = {};
       snapshot.forEach(document => {
         const data = document.data();
-        if (/^(abdennour|isabelle|sherine|meriem)_[0-6]_(breakfast|lunch|dinner|snack)$/.test(document.id)
+        if (/^(abdennour|isabelle|sherine|meriem)_([0-9]|1[0-2])_(breakfast|lunch|dinner|snack)$/.test(document.id)
           && typeof data.mealVersion === 'string' && ['pending', 'done', 'error'].includes(data.status)) analysisStates[document.id] = { mealVersion: data.mealVersion, status: data.status };
       });
       shared = { ...shared, analysisStates }; received('analysisStates', snapshot);

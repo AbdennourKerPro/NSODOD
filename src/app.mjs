@@ -210,7 +210,10 @@ function todayView(stats, index) {
     : ['Défi terminé', `${stats.successes} jour${stats.successes > 1 ? 's' : ''} réussi${stats.successes > 1 ? 's' : ''} sur ${DAYS}. Bravo d’avoir joué le jeu !`];
   const when = live ? `Jour ${index + 1} / ${DAYS} · ${dateLabel(addDays(state.startDate, index), { weekday: 'long', day: 'numeric', month: 'long' })}` : `${dateLabel(state.startDate)} — ${dateLabel(addDays(state.startDate, DAYS - 1))}`;
   const vote = ['final', 'finished'].includes(challengePhase(state)) ? `<button class="link-chip" data-action="navigate" data-page="calendar">${icon('people')} ${state.votes?.[selected.id] ? 'Voir le vote du groupe' : 'Voter pour la suite'}</button>` : '';
-  return `${banner()}<section class="hero ${color}" aria-labelledby="hero-title">
+  // Past days without a result stay editable: point to the first one so a forgotten day is easy to fill in.
+  const missed = stats.statuses.map((value, d) => d < index && !value ? d : null).filter(d => d !== null);
+  const reminder = missed.length ? `<button class="missed-day" data-action="fill-day" data-day="${missed[0]}">${icon('calendar')}<span>${missed.length > 1 ? `${missed.length} jours oubliés, dont le` : 'Jour oublié :'} <strong>${dateLabel(addDays(state.startDate, missed[0]), { weekday: 'long', day: 'numeric', month: 'long' })}</strong></span><span class="missed-day-cta">Renseigner</span></button>` : '';
+  return `${banner()}${reminder}<section class="hero ${color}" aria-labelledby="hero-title">
     <div class="hero-meta"><span>${when}</span>${badge()}</div>
     <div class="hero-stage">${mascot(selected, mood, 'hero-mascot')}</div>
     <h1 id="hero-title">${title}</h1>
@@ -406,6 +409,7 @@ async function onAction(event) {
       break;
     case 'navigate': page = PAGES.includes(button.dataset.page) ? button.dataset.page : 'today'; preference('page', page); render(); window.scrollTo(0, 0); break;
     case 'day': activeDay = Number(button.dataset.day); render(); break;
+    case 'fill-day': activeDay = Number(button.dataset.day); page = 'calendar'; preference('page', page); render(); window.scrollTo(0, 0); document.querySelector('.day-detail')?.scrollIntoView({ block: 'nearest' }); break;
     case 'profiles': profilesDialog(); break;
     case 'toggle-home-rules':
       homeRulesOpen = !homeRulesOpen; render();
